@@ -10,6 +10,7 @@ $TMUX_OIL_SOCKET adds -L <socket> to every tmux call.
   --border-style STYLE  display-popup -S, e.g. "fg=#665c54" (default: popup-border-style)
   --title TEXT          border title (default " tmux-oil "; "" for none; literal, not a format)
   --state-format FMT    the plugin's state_format: widens each line by its state chip
+                        (in a run-shell binding write each # as ##, run-shell expands formats)
 """
 import argparse
 import os
@@ -93,7 +94,7 @@ def size(state_format=None):
         sessions.setdefault(sid, [sname, 0])[1] += 1
         if title == host:  # the plugin hides a title equal to the host name
             title = ""
-        # index, icon, name, " ●" if active, " ⊞N" if 2+ panes, gap, title — as view.lua lays it out
+        # index, icon, name, " ●" if active, " ⊞N" if 2+ panes, " <state>" chip, gap, title — as view.lua lays it out
         extra = (2 if active == "1" else 0) + (2 + len(panes) if int(panes or 1) >= 2 else 0)
         # " <state>" chip, control chars dropped as view.lua drops them
         chip = "".join(c for c in chips.get(wid, "") if ord(c) >= 32 and ord(c) != 127)

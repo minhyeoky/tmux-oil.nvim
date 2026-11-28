@@ -27,6 +27,7 @@
 - active pane의 프로그램 아이콘
 - cursor가 현재 window에 놓임
 - popup에서 쓰는 선택 기능: cursor를 따라가는 live preview
+- 선택 기능: window별 상태 칩(예: pane 옵션의 agent 상태)
 
 ## Requirements
 
@@ -77,7 +78,7 @@ buffer는 다음으로 연다.
 - 직접 만든 mapping. 예: `vim.keymap.set("n", "<leader>tw", "<cmd>TmuxOil<cr>")`
 - tmux의 `prefix s` (위 popup binding 사용)
 
-편집할 수 있는 텍스트는 window 또는 session **이름**뿐이다. 나머지(index, 아이콘, title, pane 수)는 virtual text다. 열면 cursor는 client가 있는 window에 놓인다(`$TMUX`가 있어야 하고, 없으면 1행). `R`은 cursor를 같은 window에 유지하고, 그 window가 사라졌으면 같은 행 번호에 둔다.
+편집할 수 있는 텍스트는 window 또는 session **이름**뿐이다. 나머지(index, 아이콘, title, pane 수, 상태)는 virtual text다. 열면 cursor는 client가 있는 window에 놓인다(`$TMUX`가 있어야 하고, 없으면 1행). `R`은 cursor를 같은 window에 유지하고, 그 window가 사라졌으면 같은 행 번호에 둔다.
 
 ### Keys (buffer-local)
 
@@ -124,9 +125,9 @@ buffer는 다음으로 연다.
 
 ### Agent state
 
-`state_format`은 window마다 한 번 펼쳐지는 tmux format이다. 결과가 비어 있지 않으면 window 줄의 `● ⊞N` 뒤에 그린다(highlight `TmuxOilState`). 표시 전용이다 — buffer 텍스트는 `@N name` 그대로라 편집·apply 대상이 아니다.
+`state_format`은 window마다 한 번 펼쳐지는 tmux format이다. 결과가 비어 있지 않으면 window 줄의 `●` / `⊞N` 표시(있으면) 뒤, title 앞에 칩으로 그린다(highlight `TmuxOilState`). 표시 전용이다 — buffer 텍스트는 `@N name` 그대로라 편집·적용 대상이 아니다.
 
-pane 옵션을 쓰는 것이면 무엇이든 원천이 된다. Claude Code는 `~/.claude/settings.json`의 hook으로:
+pane 옵션에 값을 적는 것이면 무엇이든 원천이 된다. Claude Code는 `~/.claude/settings.json`의 hook으로:
 
 ```json
 {
@@ -139,18 +140,19 @@ pane 옵션을 쓰는 것이면 무엇이든 원천이 된다. Claude Code는 `~
 }
 ```
 
-그다음 plugin과 popup 바인딩에 같은 format을 준다:
+그다음 plugin과 popup binding에 같은 format을 준다:
 
 ```lua
 require("tmux-oil").setup({ state_format = "#{P:#{@cc_state}}" })  -- 모든 pane의 상태, 예: "🧠🔔"
 ```
 
 ```tmux
-bind s run-shell "~/.local/share/nvim/lazy/tmux-oil.nvim/bin/tmux-oil-popup --state-format '#{P:#{@cc_state}}'"
+bind s run-shell "~/.local/share/nvim/lazy/tmux-oil.nvim/bin/tmux-oil-popup --state-format '##{P:##{@cc_state}}'"
 ```
 
+- `run-shell`은 명령 속 format을 먼저 펼치므로 binding에서는 `#`를 모두 두 번 쓴다(`##{…}`). 그래야 popup이 format 자체를 받는다.
 - 옵션은 pane 단위(`-p`)로 건다. window(`-w`)나 global(`-g`) 값은 값이 없는 모든 pane에 보인다.
-- session이 비정상 종료한 pane은 마지막 상태를 그대로 갖는다. shell prompt로 돌아온 pane의 상태를 숨기려면: `"#{P:#{?#{m:*sh,#{pane_current_command}},,#{@cc_state}}}"`.
+- agent가 `SessionEnd` 없이 끝난(비정상 종료 등) pane은 마지막 상태를 그대로 갖는다. shell prompt로 돌아온 pane의 상태를 숨기려면: `"#{P:#{?#{m:*sh,#{pane_current_command}},,#{@cc_state}}}"`.
 - `#{E:@option}`은 tmux 옵션에 저장한 format을 쓴다 — status line과 tmux-oil이 정의 하나를 같이 쓸 수 있다.
 
 ## Configuration
@@ -199,7 +201,7 @@ Fallback 순서:
 ## How it works
 
 1. **Read.** tmux에서 session과 window를 읽는다.
-2. **Render.** 각 객체를 숨겨진 anchor(`$N` / `@N`)로 시작하는 줄로 그린다. index, 아이콘, title, pane 수는 virtual text다.
+2. **Render.** 각 객체를 숨겨진 anchor(`$N` / `@N`)로 시작하는 줄로 그린다. index, 아이콘, title, pane 수, 상태는 virtual text다.
 3. **Edit.** 자유롭게 편집한다. 편집을 따라 mark, 첫 줄 위의 요약(`✗ 1 window will be killed · 2 kept`), 보류 중인 action의 preview가 갱신된다.
 4. **Parse.** `:w`에서 buffer를 anchor가 있는 줄, 없는 줄, 그 줄이 속한 session으로 다시 파싱한다.
 5. **Diff.** 화면에 보이던 낡은 상태가 아니라 새로 읽은 tmux 상태와 비교한다. 그 사이 다른 곳에서 만든 window는 kill되지 않는다.
