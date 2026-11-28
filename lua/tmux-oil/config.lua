@@ -14,6 +14,10 @@ M.values = {
   -- Ignored outside a popup: in a normal nvim the follow would leave nvim's own window.
   follow_cursor = false,
   follow_delay = 0,    -- ms the cursor must rest before following; 0 = on every line change
+  -- A tmux format expanded once per window; a non-empty result is drawn after the window's
+  -- " ● ⊞N" as a read-only chip, e.g. "#{P:#{@cc_state}}" (every pane's @cc_state). nil = off,
+  -- and no extra tmux call. Read on open, R and after :w applies.
+  state_format = nil,
   home = vim.uv.os_homedir(),
 }
 

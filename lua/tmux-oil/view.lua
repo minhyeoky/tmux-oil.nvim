@@ -172,6 +172,10 @@ function M.marks_for(line, lnum, obj, cfg, avail)
   if (w.panes or 1) >= 2 then
     post[#post + 1] = { " ⊞" .. w.panes, "Comment" }
   end
+  local chip = w.state and w.state:gsub("%c", "") or ""
+  if chip ~= "" then
+    post[#post + 1] = { " " .. chip, "TmuxOilState" }
+  end
   if #post > 0 then
     marks[#marks + 1] = { lnum = lnum, col = #line, virt_text = post, pos = "inline" }
   end

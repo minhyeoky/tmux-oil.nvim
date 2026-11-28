@@ -9,9 +9,11 @@ $TMUX_OIL_SOCKET adds -L <socket> to every tmux call.
                         (default: the popup-border-lines option)
   --border-style STYLE  display-popup -S, e.g. "fg=#665c54" (default: popup-border-style)
   --title TEXT          border title (default " tmux-oil "; "" for none; literal, not a format)
+  --state-format FMT    the plugin's state_format: widens each line by its state chip
 """
 import argparse
 import os
+import secrets
 import subprocess
 import sys
 import unicodedata
@@ -59,23 +61,44 @@ def width(s):
     return w
 
 
-def size():
+def states(fmt):
+    # window_id -> expanded fmt, as the plugin reads it (tmux.lua read_states): fmt may print
+    # \x1f or newlines, so a record is nonce \x1f window_id \x1f <anything> \x1f and only the
+    # fresh nonce marks where one starts.
+    nonce = secrets.token_hex(8)
+    out = tmux("list-windows", "-a", "-F", nonce + "\x1f#{window_id}\x1f" + fmt + "\x1f")
+    head = nonce + "\x1f"
+    if not out.startswith(head):
+        return {}
+    res = {}
+    for rec in out[len(head):].split("\n" + head):
+        wid, _, val = rec.partition("\x1f")
+        res[wid] = val[:-1] if val.endswith("\x1f") else val
+    return res
+
+
+def size(state_format=None):
     sessions = {}  # session_id -> [name, window count]
     wlines = []
+    chips = states(state_format) if state_format else {}
     out = tmux("list-windows", "-a", "-F",
                "#{session_id}\x1f#{session_name}\x1f#{window_name}\x1f#{pane_title}\x1f#{host}"
-               "\x1f#{window_active}\x1f#{window_panes}")
+               "\x1f#{window_active}\x1f#{window_panes}\x1f#{window_id}")
     # split("\n") only: splitlines() also breaks on U+2028/U+0085 etc., which a pane title may carry.
     recs = [rec.split("\x1f") for rec in out.split("\n")] if out else []
     # A change-preview mark ("✎ rename", "→ session $N") takes its cells from the line's title;
     # a line without one needs the room reserved here.
     mark = max([len("✎ rename")] + [len("→ session ") + len(r[0]) for r in recs])
-    for sid, sname, wname, title, host, active, panes in recs:
+    for sid, sname, wname, title, host, active, panes, wid in recs:
         sessions.setdefault(sid, [sname, 0])[1] += 1
         if title == host:  # the plugin hides a title equal to the host name
             title = ""
         # index, icon, name, " ●" if active, " ⊞N" if 2+ panes, gap, title — as view.lua lays it out
         extra = (2 if active == "1" else 0) + (2 + len(panes) if int(panes or 1) >= 2 else 0)
+        # " <state>" chip, control chars dropped as view.lua drops them
+        chip = "".join(c for c in chips.get(wid, "") if ord(c) >= 32 and ord(c) != 127)
+        if chip:
+            extra += 1 + width(chip)
         wlines.append(1 + 3 + 2 + width(wname) + extra + max(1 + width(title), 1 + mark))
     n = len(sessions)
     # content + border + nvim's cmdline (no statusline in the popup) + 2 lines of headroom
@@ -100,8 +123,9 @@ def main():
                     help="border lines (display-popup -b)")
     ap.add_argument("--border-style", metavar="STYLE", help="border style (display-popup -S)")
     ap.add_argument("--title", default=" tmux-oil ", metavar="TEXT", help='border title; "" for none')
+    ap.add_argument("--state-format", metavar="FMT", help="the plugin's state_format (tmux format)")
     opts = ap.parse_args()
-    rows, cols = size()
+    rows, cols = size(opts.state_format)
     if opts.print:
         print(rows, cols)
         return

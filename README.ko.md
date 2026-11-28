@@ -122,6 +122,37 @@ buffer는 다음으로 연다.
 - `:w` 뒤에도 cursor는 같은 window에 남고, `:w`가 그 window를 다른 session으로 옮겼으면 client도 따라간다.
 - popup 밖에서는 무시된다. window를 선택하면 nvim 자신의 window를 떠나게 되기 때문이다.
 
+### Agent state
+
+`state_format`은 window마다 한 번 펼쳐지는 tmux format이다. 결과가 비어 있지 않으면 window 줄의 `● ⊞N` 뒤에 그린다(highlight `TmuxOilState`). 표시 전용이다 — buffer 텍스트는 `@N name` 그대로라 편집·apply 대상이 아니다.
+
+pane 옵션을 쓰는 것이면 무엇이든 원천이 된다. Claude Code는 `~/.claude/settings.json`의 hook으로:
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "tmux set-option -p -t \"$TMUX_PANE\" @cc_state 🧠" }] }],
+    "Notification":     [{ "hooks": [{ "type": "command", "command": "tmux set-option -p -t \"$TMUX_PANE\" @cc_state 🔔" }] }],
+    "Stop":             [{ "hooks": [{ "type": "command", "command": "tmux set-option -p -t \"$TMUX_PANE\" @cc_state ✅" }] }],
+    "SessionEnd":       [{ "hooks": [{ "type": "command", "command": "tmux set-option -pu -t \"$TMUX_PANE\" @cc_state" }] }]
+  }
+}
+```
+
+그다음 plugin과 popup 바인딩에 같은 format을 준다:
+
+```lua
+require("tmux-oil").setup({ state_format = "#{P:#{@cc_state}}" })  -- 모든 pane의 상태, 예: "🧠🔔"
+```
+
+```tmux
+bind s run-shell "~/.local/share/nvim/lazy/tmux-oil.nvim/bin/tmux-oil-popup --state-format '#{P:#{@cc_state}}'"
+```
+
+- 옵션은 pane 단위(`-p`)로 건다. window(`-w`)나 global(`-g`) 값은 값이 없는 모든 pane에 보인다.
+- session이 비정상 종료한 pane은 마지막 상태를 그대로 갖는다. shell prompt로 돌아온 pane의 상태를 숨기려면: `"#{P:#{?#{m:*sh,#{pane_current_command}},,#{@cc_state}}}"`.
+- `#{E:@option}`은 tmux 옵션에 저장한 format을 쓴다 — status line과 tmux-oil이 정의 하나를 같이 쓸 수 있다.
+
 ## Configuration
 
 ```lua
@@ -135,6 +166,7 @@ require("tmux-oil").setup({
   preview_delay = 40,     -- ms of insert-mode typing before marks and the preview redraw; normal-mode edits redraw at once; 0 = always immediately
   follow_cursor = false,  -- popup only: select the window under the cursor; cancel restores the origin
   follow_delay = 0,       -- ms the cursor must rest before following; 0 = on every line change
+  state_format = nil,     -- tmux format shown after each window line, e.g. "#{P:#{@cc_state}}"; nil = off
 })
 ```
 
@@ -183,6 +215,8 @@ buffer는 파일이 아니라서 ShaDa에 남지 않는다. plugin은 `'shada'`�
 - linked window(한 window가 여러 session에 속함)는 지원하지 않는다.
 - `bin/tmux-oil-popup`은 이름과 title을 nvim이 그리는 폭으로 재고(East Asian width, emoji는 2칸, joiner·결합 문자는 0칸 — 어긋나면 넓게 잡지 좁게 잡지 않는다), buffer처럼 host 이름과 같은 title은 숨긴다. Lua 설정은 읽지 않는다. `show_cwd = true`, `indent > 2`, `ambiwidth=double`이면 popup이 몇 칸 좁을 수 있다(buffer는 `nowrap`이라 긴 줄은 줄바꿈 없이 잘린다). popup 크기는 렌더된 줄 기준이고, 변경 미리보기 마크(`✎ rename`, `→ session`)는 그 줄의 title 자리를 빌려 쓴다 — 마크가 보이는 동안 title이 `…`로 줄어든다.
 - anchor처럼 보이는 이름(`$9`, `@9x`)은 새 window·session 이름으로 쓸 수 없다 — 그 id의 줄로 읽힌다. window 이름은 `/`로 끝날 수 없다.
+- 상태 칩은 open·`R`·`:w` 시점의 스냅샷이다. buffer가 열린 동안에는 갱신되지 않는다.
+- `state_format`은 Lua 설정과 popup의 `--state-format`에 두 번 적는다. 플래그가 없으면 popup이 칩만큼 좁고 title이 먼저 잘린다.
 - tmux 3.3 미만은 지원하지 않는다.
 
 ## Development

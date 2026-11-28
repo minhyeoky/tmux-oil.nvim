@@ -1,6 +1,10 @@
 local SOCK = "tmux-oil-popup"
 local root = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")
 
+local function eq(a, b)
+  assert(vim.deep_equal(a, b), vim.inspect(a) .. "\n  ~=\n" .. vim.inspect(b))
+end
+
 local function t(...)
   local r = vim.system({ "tmux", "-L", SOCK, ... }, { text = true }):wait()
   assert(r.code == 0, r.stderr)
@@ -129,6 +133,31 @@ return {
       -- rows: 2 sessions + 4 windows + 1 gap + border 2 + cmdline 1 + headroom 2
       assert(vim.trim(r.stdout) == string.format("%d %d", 2 + 4 + 1 + 2 + 1 + 2, 2 + 1 + math.max(longest, 37)),
         "got " .. r.stdout .. " longest " .. longest)
+    end)
+    vim.system({ "tmux", "-L", SOCK, "kill-server" }):wait()
+    assert(ok, err)
+  end },
+  { "popup --print --state-format widens the line by its chip; odd values do not crash", function()
+    vim.system({ "tmux", "-L", SOCK, "kill-server" }):wait()
+    local ok, err = pcall(function()
+      t("-f", "/dev/null", "new-session", "-d", "-s", "s", "-n", ("w"):rep(40), "-x", "200", "-y", "24")
+      t("select-pane", "-t", "s:0", "-T", "")
+      t("new-window", "-d", "-t", "s:", "-n", "short")
+      local env = { TMUX_OIL_SOCKET = SOCK, PATH = vim.env.PATH, HOME = vim.env.HOME }
+      local function cols(flags)
+        local r = system_clean(vim.list_extend({ root .. "/bin/tmux-oil-popup", "--print" }, flags), env)
+        assert(r.code == 0, r.stderr)
+        return tonumber(vim.split(vim.trim(r.stdout), " ")[2])
+      end
+      local base = cols({})
+      assert(base > 40, "fixture must exceed the 40-col floor")
+      local fmt = "#{P:#{@cc_state}}"
+      eq(cols({ "--state-format", fmt }), base) -- no state set: no chip
+      t("set-option", "-p", "-t", "s:0.0", "@cc_state", "🔔🔔")
+      eq(cols({ "--state-format", fmt }), base + 1 + 4)
+      eq(cols({}), base) -- without the flag the state is not read
+      t("set-option", "-p", "-t", "s:0.0", "@cc_state", "a\031b\nc\n")
+      eq(cols({ "--state-format", fmt }), base + 1 + 3)
     end)
     vim.system({ "tmux", "-L", SOCK, "kill-server" }):wait()
     assert(ok, err)

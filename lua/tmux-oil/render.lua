@@ -65,10 +65,13 @@ end
 
 -- target: see place_cursor; nil leaves the cursor wherever the redraw put it.
 local function load(target)
-  local fresh_state, err = tmux.read()
+  local fresh_state, err, state_err = tmux.read(config.values.state_format)
   if not fresh_state then
     ui.notify("cannot read tmux: " .. tostring(err), vim.log.levels.ERROR)
     return false
+  end
+  if state_err then
+    ui.notify("cannot read state_format: " .. tostring(state_err), vim.log.levels.WARN)
   end
   local lines, _, ids = view.render(fresh_state, view_cfg())
   state.S.state, state.S.rendered = fresh_state, ids

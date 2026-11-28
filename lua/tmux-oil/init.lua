@@ -81,6 +81,7 @@ local function set_highlights()
   vim.api.nvim_set_hl(0, "TmuxOilIndex", { link = "LineNr", default = true })
   vim.api.nvim_set_hl(0, "TmuxOilAnchor", { link = "Conceal", default = true })
   vim.api.nvim_set_hl(0, "TmuxOilAgent", { fg = "#D97757", default = true })
+  vim.api.nvim_set_hl(0, "TmuxOilState", { link = "Normal", default = true })
 end
 
 local NAME = "tmux-oil://"

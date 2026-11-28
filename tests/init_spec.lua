@@ -715,4 +715,44 @@ return {
       eq(t("list-windows", "-t", "work", "-F", "#{window_name}"), "one")
     end)
   end },
+  { "state_format: chips are marks only, follow their line after ddp, and :w applies nothing", function()
+    local function chip_of(S, lnum)
+      local ns = vim.api.nvim_create_namespace("tmux-oil")
+      for _, m in ipairs(vim.api.nvim_buf_get_extmarks(S.buf, ns, { lnum - 1, 0 }, { lnum - 1, -1 },
+        { details = true })) do
+        for _, c in ipairs(m[4].virt_text or {}) do
+          if c[2] == "TmuxOilState" then
+            return c[1]
+          end
+        end
+      end
+    end
+    local ok, err = pcall(with_buffer, function(S)
+      local lines = vim.api.nvim_buf_get_lines(S.buf, 0, -1, false)
+      eq(#lines, 4)
+      for i = 2, 4 do
+        assert(lines[i]:match("^@%d+ [%w]*$"), lines[i]) -- text is anchor + name only
+      end
+      eq(chip_of(S, 2), " 🧠")
+      eq(chip_of(S, 3), nil)
+      vim.api.nvim_win_set_cursor(0, { 2, 0 })
+      vim.cmd("normal! ddp")
+      vim.api.nvim_exec_autocmds("TextChanged", { buffer = S.buf })
+      eq(chip_of(S, 3), " 🧠")
+      eq(chip_of(S, 2), nil)
+      vim.cmd("normal! u")
+      vim.api.nvim_exec_autocmds("TextChanged", { buffer = S.buf })
+      eq(vim.bo[S.buf].modified, false)
+      local before = t("list-windows", "-a", "-F", "#{window_id} #{window_name} #{window_index}")
+      vim.cmd("write")
+      eq(vim.bo[S.buf].modified, false)
+      eq(t("list-windows", "-a", "-F", "#{window_id} #{window_name} #{window_index}"), before)
+      eq(chip_of(S, 2), " 🧠")
+    end, function()
+      t("set-option", "-p", "-t", "a:0.0", "@cc_state", "🧠")
+      oil.config.state_format = "#{P:#{@cc_state}}"
+    end)
+    oil.config.state_format = nil
+    assert(ok, err)
+  end },
 }
