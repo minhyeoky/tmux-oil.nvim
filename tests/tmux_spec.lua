@@ -139,4 +139,99 @@ return {
     tmux.socket = nil
     assert(ok, err)
   end },
+  { "read(fmt) puts the expanded format on each window as .state", function()
+    tmux.socket = SOCK
+    cleanup()
+    local ok, err = pcall(function()
+      t("-f", "/dev/null", "new-session", "-d", "-s", "alpha", "-x", "80", "-y", "24")
+      t("split-window", "-d", "-t", "alpha:0")
+      t("split-window", "-d", "-t", "alpha:0")
+      t("new-window", "-d", "-t", "alpha:")
+      t("set-option", "-p", "-t", "alpha:0.0", "@cc_state", "🧠")
+      t("set-option", "-p", "-t", "alpha:0.2", "@cc_state", "🔔")
+      local st = assert(tmux.read("#{P:#{@cc_state}}"))
+      local w0, w1 = st.sessions[1].windows[1], st.sessions[1].windows[2]
+      eq(w0.panes, 3)
+      -- P: order is tmux's; both states are there, nothing else
+      assert(w0.state == "🧠🔔" or w0.state == "🔔🧠", vim.inspect(w0.state))
+      eq(w1.state, "")
+    end)
+    cleanup()
+    tmux.socket = nil
+    assert(ok, err)
+  end },
+  { "read(fmt) survives \\x1f and newlines in a state value; other fields stay intact", function()
+    tmux.socket = SOCK
+    cleanup()
+    local ok, err = pcall(function()
+      t("-f", "/dev/null", "new-session", "-d", "-s", "alpha", "-n", "first", "-x", "80", "-y", "24")
+      t("set-option", "-w", "-t", "alpha:0", "automatic-rename", "off")
+      t("new-window", "-d", "-t", "alpha:", "-n", "second")
+      t("set-option", "-w", "-t", "alpha:1", "automatic-rename", "off")
+      local evil = "a\031b\nc\n$7\031fake\0310\031@7\031"
+      t("set-option", "-p", "-t", "alpha:0.0", "@cc_state", evil)
+      t("set-option", "-p", "-t", "alpha:1.0", "@cc_state", "ok")
+      local plain = assert(tmux.read())
+      local st, e, se = tmux.read("#{@cc_state}")
+      assert(st and e == nil and se == nil, vim.inspect({ e, se }))
+      eq(#st.sessions, 1)
+      eq(#st.sessions[1].windows, 2)
+      local w0, w1 = st.sessions[1].windows[1], st.sessions[1].windows[2]
+      eq(w0.state, evil)
+      eq(w1.state, "ok")
+      for i, w in ipairs(plain.sessions[1].windows) do
+        local s = st.sessions[1].windows[i]
+        eq({ s.id, s.name, s.cwd, s.title, s.panes }, { w.id, w.name, w.cwd, w.title, w.panes })
+      end
+    end)
+    cleanup()
+    tmux.socket = nil
+    assert(ok, err)
+  end },
+  { "read() without a format: no .state, still two tmux calls", function()
+    tmux.socket = SOCK
+    cleanup()
+    local orig = tmux.run
+    local ok, err = pcall(function()
+      t("-f", "/dev/null", "new-session", "-d", "-s", "alpha", "-x", "80", "-y", "24")
+      local n = 0
+      tmux.run = function(args)
+        n = n + 1
+        return orig(args)
+      end
+      local st = assert(tmux.read())
+      eq(n, 2)
+      eq(st.sessions[1].windows[1].state, nil)
+      n = 0
+      assert(tmux.read("#{window_name}"))
+      eq(n, 3)
+    end)
+    tmux.run = orig
+    cleanup()
+    tmux.socket = nil
+    assert(ok, err)
+  end },
+  { "read(fmt): a failed state call keeps the state and reports the error third", function()
+    tmux.socket = SOCK
+    cleanup()
+    local orig = tmux.run
+    local ok, err = pcall(function()
+      t("-f", "/dev/null", "new-session", "-d", "-s", "alpha", "-x", "80", "-y", "24")
+      tmux.run = function(args)
+        if args[1] == "list-windows" and args[4]:find("STATE", 1, true) then
+          return nil, "boom"
+        end
+        return orig(args)
+      end
+      local st, e, se = tmux.read("STATE")
+      assert(st and e == nil, vim.inspect({ st, e }))
+      eq(se, "boom")
+      eq(#st.sessions[1].windows, 1)
+      eq(st.sessions[1].windows[1].state, nil)
+    end)
+    tmux.run = orig
+    cleanup()
+    tmux.socket = nil
+    assert(ok, err)
+  end },
 }

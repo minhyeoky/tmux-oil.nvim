@@ -87,10 +87,56 @@ local function nonce()
   return string.format("%08x%08x", math.random(0, 0x7fffffff), math.random(0, 0x7fffffff))
 end
 
+-- Splits list-windows output whose records are nonce SEP ... SEP into the record bodies
+-- (leading nonce SEP and trailing SEP removed). Returns list or nil, err.
+local function records_of(out, n)
+  local records = {}
+  if out == "" then
+    return records
+  end
+  local head = n .. SEP
+  if out:sub(1, #head) ~= head then
+    return nil, "unexpected list-windows output"
+  end
+  for _, rec in ipairs(split(out:sub(#head + 1), "\n" .. head)) do
+    if rec:sub(-1) ~= SEP then
+      return nil, "unexpected list-windows output"
+    end
+    records[#records + 1] = rec:sub(1, -2)
+  end
+  return records
+end
+
+-- window_id -> the user's state_format expanded for that window. A separate call, so whatever
+-- the format prints (SEP, newlines) cannot break the field count of the main read: a record is
+-- nonce SEP window_id SEP <anything> SEP and only the nonce marks its start.
+function M.read_states(state_format)
+  local n = nonce()
+  local out, err = M.run({ "list-windows", "-a", "-F", n .. SEP .. "#{window_id}" .. SEP .. state_format .. SEP })
+  if not out then
+    return nil, err
+  end
+  local records, rerr = records_of(out, n)
+  if not records then
+    return nil, rerr
+  end
+  local states = {}
+  for _, rec in ipairs(records) do
+    local i = rec:find(SEP, 1, true)
+    if not i then
+      return nil, "unexpected list-windows output"
+    end
+    states[rec:sub(1, i - 1)] = rec:sub(i + 1)
+  end
+  return states
+end
+
 -- One list-windows call plus the server pid (§4, §0 #12). Returns state or nil, err.
 -- Each record is nonce SEP fields SEP, so a "\n" inside a field never splits a record and the
 -- last field is never at the end of the output.
-function M.read()
+-- state_format (optional): a tmux format read by one more call into each window's .state. If
+-- only that call fails, the state is returned without .state and the error comes third.
+function M.read(state_format)
   local n = nonce()
   local fmt = n .. SEP .. table.concat(FIELDS, SEP) .. SEP
   local out, err = M.run({ "list-windows", "-a", "-F", fmt })
@@ -101,24 +147,26 @@ function M.read()
   if not pid then
     return nil, perr
   end
-  local records = {}
-  if out ~= "" then
-    local head = n .. SEP
-    if out:sub(1, #head) ~= head then
-      return nil, "unexpected list-windows output"
-    end
-    for _, rec in ipairs(split(out:sub(#head + 1), "\n" .. head)) do
-      if rec:sub(-1) ~= SEP then
-        return nil, "unexpected list-windows output"
-      end
-      records[#records + 1] = rec:sub(1, -2)
-    end
+  local records, rerr = records_of(out, n)
+  if not records then
+    return nil, rerr
   end
   local state, serr = M.build_state(records)
   if not state then
     return nil, serr
   end
   state.server_pid = pid
+  if state_format then
+    local states, sterr = M.read_states(state_format)
+    if not states then
+      return state, nil, sterr
+    end
+    for _, sess in ipairs(state.sessions) do
+      for _, w in ipairs(sess.windows) do
+        w.state = states[w.id] or "" -- a window made between the two calls has no record
+      end
+    end
+  end
   return state
 end
 

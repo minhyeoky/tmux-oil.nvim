@@ -255,4 +255,44 @@ return {
     eq(view.mark_key(marks("x")[3]), view.mark_key(marks("x")[3]))
     assert(view.mark_key(marks("x")[3]) ~= view.mark_key(marks("y")[4]))
   end },
+  { "state chip goes after ● and ⊞N, control chars dropped, none when empty", function()
+    local w = win("@1", 1, "x", { active = true, panes = 2, state = "🔔" })
+    w.state = "🔔"
+    local m = view.marks_for("@1 x", 1, w, CFG)
+    eq(find(m, 1, "inline")[2].virt_text, { { " ●", "DiagnosticOk" }, { " ⊞2", "Comment" },
+      { " 🔔", "TmuxOilState" } })
+    w.state = "a\031b\nc"
+    m = view.marks_for("@1 x", 1, w, CFG)
+    eq(find(m, 1, "inline")[2].virt_text[3], { " abc", "TmuxOilState" })
+    for _, s in ipairs({ "", "\n\031", nil }) do
+      w.state = s
+      m = view.marks_for("@1 x", 1, w, CFG)
+      eq(#find(m, 1, "inline")[2].virt_text, 2)
+    end
+    local bare = win("@2", 2, "y")
+    bare.state = "🧠"
+    m = view.marks_for("@2 y", 1, bare, CFG)
+    eq(find(m, 1, "inline")[2].virt_text, { { " 🧠", "TmuxOilState" } })
+  end },
+  { "state chip takes its cells from the title beside a preview mark", function()
+    local st = sample()
+    local w = st.by_id["@34"] -- index 3 + icon 2 + " ●" 2 = 7 cells; title "✳ work" (6)
+    w.state = "🔔🔔" -- " 🔔🔔" = 5 cells
+    local m = view.marks_for("@34 ", 2, w, CFG, 7 + 5 + 6)
+    eq(find(m, 2, "eol")[1].virt_text[1][1], "✳ work")
+    m = view.marks_for("@34 ", 2, w, CFG, 7 + 5 + 3)
+    eq(find(m, 2, "eol")[1].virt_text[1][1], "✳ …")
+    m = view.marks_for("@34 ", 2, w, CFG, 7 + 6) -- room for the title alone: the chip takes it
+    eq(#find(m, 2, "eol"), 0)
+  end },
+  { "render -> parse -> diff is empty with state chips", function()
+    local st = sample()
+    st.by_id["@34"].state = "🧠"
+    st.by_id["@36"].state = "🔔✅"
+    local lines, _, ids = view.render(st, CFG)
+    eq(lines, { "$0 main", "@34 ", "@36 영상 🎬 제작", "@37 교정 | 집필", "$1 second", "@15 " })
+    local rows, errs = parse(lines)
+    eq(errs, {})
+    assert(diff.compute(rows, st, ids).empty)
+  end },
 }

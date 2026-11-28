@@ -27,6 +27,7 @@ English | [Korean](README.ko.md)
 - Program icons taken from the active pane
 - The cursor lands on your current window
 - Optional follow-cursor live preview in the popup
+- Optional per-window state chip (e.g. agent status from a pane option)
 
 ## Requirements
 
@@ -77,7 +78,7 @@ Open the buffer with:
 - a mapping of your own, for example `vim.keymap.set("n", "<leader>tw", "<cmd>TmuxOil<cr>")`
 - `prefix s` in tmux, using the popup binding above
 
-The only editable text is the window or session **name**. Everything else (index, icon, title, pane count) is virtual text. At open the cursor is on the window the client is on (needs `$TMUX`; otherwise line 1). `R` keeps the cursor on the same window, or the same line number if that window is gone.
+The only editable text is the window or session **name**. Everything else (index, icon, title, pane count, state) is virtual text. At open the cursor is on the window the client is on (needs `$TMUX`; otherwise line 1). `R` keeps the cursor on the same window, or the same line number if that window is gone.
 
 ### Keys (buffer-local)
 
@@ -122,6 +123,38 @@ With `follow_cursor = true`, moving the cursor onto a window line selects that w
 - After `:w` the cursor stays on its window, and the client follows that window into whatever session the `:w` moved it to.
 - Ignored outside a popup, where selecting a window would leave nvim's own window.
 
+### Agent state
+
+`state_format` is a tmux format expanded once per window; a non-empty result is drawn as a chip after the window line's `●` / `⊞N` marks, if any, before the title (highlight `TmuxOilState`). It is display only: the buffer text stays `@N name`, so it is never edited or applied.
+
+Anything that writes a pane option works as the source. For Claude Code, hooks in `~/.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "tmux set-option -p -t \"$TMUX_PANE\" @cc_state 🧠" }] }],
+    "Notification":     [{ "hooks": [{ "type": "command", "command": "tmux set-option -p -t \"$TMUX_PANE\" @cc_state 🔔" }] }],
+    "Stop":             [{ "hooks": [{ "type": "command", "command": "tmux set-option -p -t \"$TMUX_PANE\" @cc_state ✅" }] }],
+    "SessionEnd":       [{ "hooks": [{ "type": "command", "command": "tmux set-option -pu -t \"$TMUX_PANE\" @cc_state" }] }]
+  }
+}
+```
+
+Then, in the plugin and the popup binding, the same format:
+
+```lua
+require("tmux-oil").setup({ state_format = "#{P:#{@cc_state}}" })  -- every pane's state, e.g. "🧠🔔"
+```
+
+```tmux
+bind s run-shell "~/.local/share/nvim/lazy/tmux-oil.nvim/bin/tmux-oil-popup --state-format '##{P:##{@cc_state}}'"
+```
+
+- `run-shell` expands formats in its command, so the binding doubles every `#` (`##{…}`); the popup then receives the format itself.
+- Set the option per pane (`-p`). A window (`-w`) or global (`-g`) value shows up in every pane that has none.
+- A pane whose agent exited without `SessionEnd` (e.g. a crash) keeps its last state. To hide state in panes back at a shell prompt: `"#{P:#{?#{m:*sh,#{pane_current_command}},,#{@cc_state}}}"`.
+- `#{E:@option}` uses a format stored in a tmux option, so the status line and tmux-oil can share one definition.
+
 ## Configuration
 
 ```lua
@@ -135,6 +168,7 @@ require("tmux-oil").setup({
   preview_delay = 40,     -- ms of insert-mode typing before marks and the preview redraw; normal-mode edits redraw at once; 0 = always immediately
   follow_cursor = false,  -- popup only: select the window under the cursor; cancel restores the origin
   follow_delay = 0,       -- ms the cursor must rest before following; 0 = on every line change
+  state_format = nil,     -- tmux format shown after each window line, e.g. "#{P:#{@cc_state}}"; nil = off
 })
 ```
 
@@ -167,7 +201,7 @@ Fallback ladder:
 ## How it works
 
 1. **Read.** The plugin reads sessions and windows from tmux.
-2. **Render.** Each object becomes a line that starts with a concealed anchor (`$N` / `@N`); index, icon, title and pane count are virtual text.
+2. **Render.** Each object becomes a line that starts with a concealed anchor (`$N` / `@N`); index, icon, title, pane count and state are virtual text.
 3. **Edit.** Anything goes; marks, a summary above the first line (`✗ 1 window will be killed · 2 kept`) and a preview of the pending action follow your edits.
 4. **Parse.** On `:w` the buffer is parsed back into lines with anchors, lines without, and the sessions they sit under.
 5. **Diff.** The result is compared against a fresh read of tmux, not the stale one shown, so windows created elsewhere meanwhile are never killed.
@@ -183,6 +217,8 @@ The buffer is not a file, so it stays out of ShaDa: the plugin adds `rtmux-oil:/
 - Linked windows (one window in several sessions) are unsupported.
 - `bin/tmux-oil-popup` measures names and titles as nvim draws them (East Asian widths, emoji wide, joiners and marks zero; it errs wide, never narrow) and hides a title equal to the host name, like the buffer does. It does not read your Lua config: with `show_cwd = true`, `indent > 2` or `ambiwidth=double` the popup may be a few columns too narrow (the buffer has `nowrap`, so long lines are cut, not wrapped). The popup is sized to the lines as rendered; a change-preview mark (`✎ rename`, `→ session`) takes its room from that line's title, which is cut with `…` while the mark shows.
 - A name that itself looks like an anchor (`$9`, `@9x`) cannot be typed as a new window or session: the line is read as that id. A window name cannot end in `/`.
+- The state chip is a snapshot taken on open, `R` and after `:w`; it does not update while the buffer is open.
+- `state_format` is written twice, in the Lua config and as the popup's `--state-format`. Without the flag the popup is narrower by the chip and the title is cut first.
 - tmux < 3.3 is not supported.
 
 ## Development
