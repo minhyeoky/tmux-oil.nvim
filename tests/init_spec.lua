@@ -34,7 +34,7 @@ local function with_buffer(fn, before, opts_for_open)
   pcall(vim.cmd, "bwipeout!")
   kill_server()
   oil.config.socket = nil
-  oil.config.follow_cursor, oil.config.follow_delay = false, 0
+  oil.config.follow_cursor, oil.config.follow_delay = true, 0
   tmux.socket = nil
   assert(ok, err)
 end
