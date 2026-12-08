@@ -12,7 +12,7 @@ M.values = {
   -- Popup only: moving the cursor onto a window line selects that window behind the popup;
   -- q / cancel restores the window the popup was opened from, <CR> keeps the selection.
   -- Ignored outside a popup: in a normal nvim the follow would leave nvim's own window.
-  follow_cursor = false,
+  follow_cursor = true,
   follow_delay = 0,    -- ms the cursor must rest before following; 0 = on every line change
   -- A tmux format expanded once per window; a non-empty result is drawn as a read-only chip
   -- after the window's " ●" / " ⊞N" marks (if any), before the title, e.g. "#{P:#{@cc_state}}" (every pane's @cc_state). nil = off,

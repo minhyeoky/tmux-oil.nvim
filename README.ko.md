@@ -113,7 +113,7 @@ buffer는 다음으로 연다.
 
 ### Follow cursor (popup 전용)
 
-`follow_cursor = true`이면 cursor를 window 줄로 옮길 때 popup 뒤에서 그 window가 선택되고, 필요하면 session도 전환된다. session 줄에서는 아무 일도 없다.
+cursor를 window 줄로 옮기면 popup 뒤에서 그 window가 선택되고, 필요하면 session도 전환된다. session 줄에서는 아무 일도 없다. client를 움직이지 않으려면 `follow_cursor = false`로 둔다.
 
 ![follow cursor](demo/follow.gif)
 
@@ -166,7 +166,7 @@ require("tmux-oil").setup({
   indent = 0,             -- spaces before a window's index; sessions are separated by a rule
   socket = nil,           -- tmux -L <socket>
   preview_delay = 40,     -- ms of insert-mode typing before marks and the preview redraw; normal-mode edits redraw at once; 0 = always immediately
-  follow_cursor = false,  -- popup only: select the window under the cursor; cancel restores the origin
+  follow_cursor = true,   -- popup only: select the window under the cursor; cancel restores the origin
   follow_delay = 0,       -- ms the cursor must rest before following; 0 = on every line change
   state_format = nil,     -- tmux format shown after each window line, e.g. "#{P:#{@cc_state}}"; nil = off
 })

@@ -110,6 +110,13 @@ local function with_server(fn)
 end
 
 return {
+  { "follow: on by default", function()
+    local saved = package.loaded["tmux-oil.config"]
+    package.loaded["tmux-oil.config"] = nil
+    local fresh = require("tmux-oil.config")
+    package.loaded["tmux-oil.config"] = saved
+    eq(fresh.values.follow_cursor, true)
+  end },
   { "follow: moves the client, q restores it", function()
     with_server(function()
       local origin = clients()
