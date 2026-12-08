@@ -26,7 +26,7 @@
 - buffer 밖에서 만든 window는 절대 kill하지 않음
 - active pane의 프로그램 아이콘
 - cursor가 현재 window에 놓임
-- popup에서 쓰는 선택 기능: cursor를 따라가는 live preview
+- popup에서 cursor를 따라가는 live preview(기본으로 켜짐)
 - 선택 기능: window별 상태 칩(예: pane 옵션의 agent 상태)
 
 ## Requirements

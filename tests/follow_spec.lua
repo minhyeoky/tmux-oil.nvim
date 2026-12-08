@@ -104,7 +104,7 @@ local function with_server(fn)
   for _, j in ipairs(jobs) do
     kill(j)
   end
-  oil.config.socket, oil.config.follow_cursor = nil, false
+  oil.config.socket, oil.config.follow_cursor = nil, true
   tmux.socket = nil
   assert(ok, err)
 end

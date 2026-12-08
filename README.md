@@ -26,7 +26,7 @@ English | [Korean](README.ko.md)
 - Windows created outside the buffer are never killed
 - Program icons taken from the active pane
 - The cursor lands on your current window
-- Optional follow-cursor live preview in the popup
+- Follow-cursor live preview in the popup (on by default)
 - Optional per-window state chip (e.g. agent status from a pane option)
 
 ## Requirements
